@@ -65,7 +65,6 @@ _MODEL_DEFAULTS: dict[str, dict[str, str]] = {
     "qwen/qwen3.8-27b": {"reasoning_format": "hidden"},
     "openai/gpt-oss-120b": {"reasoning_effort": "low"},
     "openai/gpt-oss-20b": {"reasoning_effort": "low"},
-    "cerebras:gpt-oss-120b": {"reasoning_effort": "low"},
 }
 
 

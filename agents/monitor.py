@@ -1063,14 +1063,19 @@ async def _morning_digest(now: Optional[datetime] = None) -> None:
             lines.append("Nothing new worth your time since yesterday.")
         lines.append("")
 
-    model_news_sent = None
+    model_news_sent = []
     if "model_news" in sections:
+        import model_news
+        import model_trials
+        text = ""
         try:
-            import model_news
-            text, model_news_sent = await model_news.section(config.MODELS, _offered_models, set(_load_seen_news()), now=now)
+            text, done = model_trials.news()
+            model_news_sent.append(done)
+            more, done = await model_news.section(config.MODELS, _offered_models, set(_load_seen_news()), now=now)
+            text = "\n".join(t for t in (text, more) if t)
+            model_news_sent.append(done)
         except Exception as e:
             logger.error("Model news failed - %s: %s", type(e).__name__, e)
-            text = ""
         if text:
             lines.append("**IGOR's Model:**")
             lines.append(text)
@@ -1105,8 +1110,8 @@ async def _morning_digest(now: Optional[datetime] = None) -> None:
         logger.error("Morning digest send failed - %s: %s", type(e).__name__, e)
         return
 
-    if model_news_sent is not None:
-        model_news_sent()
+    for mark_told in model_news_sent:
+        mark_told()
 
     if _send_file_fn is not None:
         for paper in papers:
@@ -1214,6 +1219,8 @@ def status_block() -> str:
     if "model_news" in _get_digest_sections():
         import model_news
         status_lines.append(model_news.status())
+    import model_trials
+    status_lines.append(model_trials.status())
     status_lines.append(_watcher_status())
     try:
         from agents import scheduled

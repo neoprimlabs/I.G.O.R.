@@ -172,7 +172,7 @@ async def section(models: dict, available: Callable, seen_urls=(), now: Optional
                 for k, v in _stories(await read(_STORIES.format(quote(f'"{word}"'))), about, now, seen_urls).items()}
 
     async def offered() -> dict:
-        return {m: f"- **New on Groq:** {m} can now be used on this account. IGOR has not tried it. "
+        return {m: f"- **New on Groq:** {m} can now be used on this account. If it can chat, IGOR tests it overnight. "
                    f"<https://console.groq.com/docs/model/{m}>" for m in await available()}
 
     lines = []

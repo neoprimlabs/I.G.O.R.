@@ -44,6 +44,12 @@ The runtime is the server. There is no local run.
   over, and 768 at 200000/86400 tokens a second is exactly that wait. The per-minute limit fits
   8000/60 the same way. So about 8300 of 120b come back each hour, whatever was spent when.
   `usage.headroom` models this; the 24-hour sum is only a record of who spent it.
+- **Requests are capped too: 100 a day per model**, from the `x-ratelimit-limit-requests` header, read 2026-12-26 on
+  120b, 20b and qwen. It refills one every 14m24s. A React task is several requests. The busiest day that month
+  used 18 of 120b, but any design that makes many small calls hits this before the token cap. Groq's own
+  rate-limits page also lists 200K tokens a day for all three; only 120b's has been confirmed from a 429.
+- **The PC's `.env` holds a working Groq key**, so a local test that reaches the real client spends the user's
+  budget. It happened 2026-12-26. Run new tests with `GROQ_API_KEY=none` the first time.
 - **Prompt caching does nothing on this account.** Groq's docs offer it for gpt-oss and
   say cached tokens do not count against limits. Measured 2026-10-30 on both models:
   `prompt_tokens_details` is null on identical calls seconds apart and the count does not

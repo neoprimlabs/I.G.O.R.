@@ -63,23 +63,18 @@ DAILY_TOKEN_CAPS = {
 # already runs delegated workers through the same tool loop. 20b has no entry, so
 # when it is limited too the call fails as before.
 #
-# Each entry is a chain tried in order, as in Hermes' fallback_providers. Cerebras
-# serves the same gpt-oss-120b, so prompts and tools behave the same, on a free tier
-# of about 1M tokens a day at 5 requests a minute (third-party figures, 2026-10-19).
-# A provider whose key is not in the environment is skipped, so it sits dormant
-# until CEREBRAS_API_KEY is added to .env.
+# Each entry is a chain tried in order, as in Hermes' fallback_providers. "provider:model" names one from
+# PROVIDERS, skipped while its key is not in the environment.
 # moa.py: separate buckets from chat's, so a second opinion leaves the day's chat budget alone.
 SECOND_OPINION_MODELS = ("openai/gpt-oss-20b", "qwen/qwen3.8-27b")
 
 FALLBACK_MODELS = {
-    "openai/gpt-oss-120b": ["cerebras:gpt-oss-120b", "openai/gpt-oss-20b"],
+    "openai/gpt-oss-120b": ["openai/gpt-oss-20b"],
 }
 
-# Providers other than Groq, by the prefix a fallback entry carries: base URL and the
-# environment variable holding the key.
-PROVIDERS = {
-    "cerebras": ("https://api.cerebras.ai/v1", "CEREBRAS_API_KEY"),
-}
+# Providers other than Groq, by the prefix a fallback entry carries: base URL and the environment variable
+# holding the key. None is set up: Cerebras has no free tier, and the user declined it.
+PROVIDERS: dict[str, tuple[str, str]] = {}
 
 # Overnight loop budget per night, on gpt-oss-20b whose daily cap is unmeasured, so kept modest.
 OVERNIGHT_MODEL = "openai/gpt-oss-20b"

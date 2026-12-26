@@ -1129,6 +1129,11 @@ async def tick(now: Optional[datetime] = None, search=None, complete=None) -> st
         night = work.night_of(now)
         if work.stopped(night):
             return f"stopped tonight: {work.stopped(night)}"
+        # Only on a real night: a caller with its own complete is a test or a rehearsal, and this calls Groq itself.
+        if complete is None:
+            tested = await _model_test(now)
+            if tested:
+                return tested
         tokens, searches = work.spent(night)
         if tokens >= config.OVERNIGHT_TOKENS:
             return "token budget spent"
@@ -1181,6 +1186,23 @@ async def tick(now: Optional[datetime] = None, search=None, complete=None) -> st
                 logger.error("Could not rotate past the failed goal - %s: %s",
                              type(e2).__name__, e2)
         return f"error: {type(e).__name__}"
+
+
+async def _model_test(now: datetime) -> str:
+    """Ten goes at the test jobs for the next model due, or "" when none is, so the night goes to the goals."""
+    import model_trials
+    from agents import react
+    try:
+        model = model_trials.next_due(await model_trials.offered(), now)
+        if model is None:
+            return ""
+        summary, tokens = await model_trials.session(model, react._get_client(), now=now)
+        # No tokens in the log: they are not the goals' budget, and one session would spend all of it.
+        work.log_session(model_trials.KIND, model_trials.KIND, f"{summary} ({tokens} tokens)", 0, 0, [], [], now=now)
+        return summary
+    except Exception as e:
+        logger.error("Model test failed - %s: %s", type(e).__name__, e)
+        return ""
 
 
 def _log_failure(goal: Optional[dict], state: dict, start_tokens: int, now: datetime,

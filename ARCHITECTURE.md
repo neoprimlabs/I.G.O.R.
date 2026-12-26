@@ -45,8 +45,8 @@ Groq's reset.
 | ResearchLoop | `deep research` prefix | 20b | none, fixed pipeline |
 | SelfDescribe | `SELF` - about IGOR itself | 120b | none; this file, Hermes ledger if named |
 
-**Scheduled jobs** in `monitor.setup()`: morning digest (10:00 local), price watch, stock watch (both hourly), and,
-off since 2026-12-26, job watch, gig watch and a Monday advocacy draft; all retimed or switched on request.
+**Scheduled jobs** in `monitor.setup()`: morning digest (10:00 local) and,
+off since 2026-12-26, price watch, stock watch, job watch, gig watch and a Monday advocacy draft; all retimed or switched on request.
 Also a Groq model check, due messages and the page heartbeat (60s), the overnight tick (hourly).
 
 **Watchers** (prices, restocks, jobs, gigs) stay silent unless something changed.
@@ -57,9 +57,9 @@ on request: "show my folders", "find my photo of ...".
 **Scheduled messages**: `scheduled_message` keeps other timed messages.
 **Presence**: a daily check-in, off unless `memory/presence_config.md` says `state: on`.
 
-**Overnight loop**: hourly 00:00-06:59 local, a fixed pipeline with no acting tools works the standing goals in `memory/goals.md` into sourced
-papers, proposals and skill drafts in `memory/work/`, reported in the digest. Nothing is applied
-without the user's yes.
+**Overnight loop**: hourly 00:00-06:59 local. First the search for a better free model (`model_trials.py`): Groq's chat
+models sit 20 test jobs, marked by code; the digest names a clear winner. Then standing goals
+become proposals and papers. Nothing is applied without a yes.
 
 **Memory** is markdown in `memory/` plus `context.db`, the conversation store (90
 days, `search_history`); messages leaving the window fold into a running summary
@@ -422,21 +422,20 @@ A session is a fixed pipeline: model calls with no tools, web search by code (it
 files written by code only in `memory/work/` and `next_action` in `goals.md`. The paper write uses `OVERNIGHT_WRITE_MODEL`
 (120b), the rest `OVERNIGHT_MODEL`; the budget counts both.
 
+**Model test** (`model_trials.py`): each tick, before the goals and outside their budget, up to 10 jobs for one
+model, sent with Direct's or React's own prompt and tools, no user notes, no fallback. A night: 10 for a model in
+`config.MODELS`, 35 for a new one, none with 120b under 100000 free. Three goes a job; half the current model's mistakes, and 6 fewer, wins.
+Marks in `model_trials.json`; Monitor shows the scores.
+
 **Research session**: up to 3 PLAN/SEARCH/DISTILL steps append sourced findings to
 `memory/work/<goal>/findings.md`. At 12 new findings or 3 sessions the living `paper.md` is written,
-then revised (under 7500 chars; code cuts weakest-proven, then least-sourced sections, never shortlist
-or unsure). Code checks an unsure heading, 3 distinct links, a revision keeping a third of its links
-(one retry told why), then the Evaluator (FAIL keeps a draft); it drops "independent" said of sources
-and unsourced money brackets. 20b labels the shortlist (unchecked if that fails; income goals: the proof check only);
-code sorts it. The old paper moves to `versions/`; headings give the change note.
+then revised (under 7500 chars; code cuts the weakest sections). Code checks an unsure heading, 3 distinct
+links, a revision keeping a third of its links, then the Evaluator (FAIL keeps a draft). 20b labels the
+shortlist and code sorts it. The old paper moves to `versions/`.
 
 **Proof session** (`proof.py`): on an income goal, shortlisted ideas get 3 Exa searches (TrustMRR,
-earnings data, failures) before research widens. 20b judges each against the idea's description; code
-keeps a quote only if on the page with numbers intact, money one earner received ($1000 to $20M) or a
-failure on this idea, and sets the source (personal post, claim, cited host, TrustMRR). `proof.json`
-outlives revisions; code writes `## Proof checked` for the paper's ideas and labels (independent, mixed,
-similar product, self-reported, no income shown, unchecked, against), and drops summary credit for
-income not found. Code matches a renamed checked idea and rechecks a re-described one.
+earnings data, failures) before research widens. 20b judges each; code keeps a quote only if on the page
+with numbers intact, and writes `## Proof checked` with a label. No income goal is active since 2026-12-26.
 
 **Self-improvement session**: `corrections.md` entries and ERROR lines in
 `config.LOG_FILE` newer than `seen.json` go in as flattened, capped data (12, 25;
@@ -530,12 +529,12 @@ one, never both, so they alternate instead of stacking.
 completion for `llm.complete` and React. A 429 after retries benches the model to
 Groq's named reset (60s if none), a missing model or refused key for an hour, a
 5xx or dropped connection for a minute, and `config.FALLBACK_MODELS` is tried in
-order: 120b, Cerebras' gpt-oss-120b (skipped until `CEREBRAS_API_KEY` is set), 20b.
+order: 120b, then 20b (`config.PROVIDERS` can add another service; none is set up).
 A 400 on the primary is raised. A turn that used a backup gets a one-line notice.
 
 **Daily caps and the token ledger.** Groq also caps tokens per day, per model, and
 says so only in a 429 body. `config.DAILY_TOKEN_CAPS` holds the measured ones:
-`gpt-oss-120b` is 200000 (2026-10-16). `usage.record`
+`gpt-oss-120b` is 200000 (2026-10-16). Requests are capped too: 100 a day per model. `usage.record`
 adds every response's token count to `memory/token_ledger.json` hourly, per model
 and agent (from `llm.complete`, React and the router); Monitor reports the last 24h. The
 cap refills at cap/86400 a second (`usage.headroom`), as real 429s show.

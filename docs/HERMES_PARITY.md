@@ -33,7 +33,7 @@ Update this file when a row changes. ARCHITECTURE.md describes how each thing wo
 | USER.md, MEMORY.md | `user.md`, `preferences.md` | `user.md` reaches Direct and job searches, not every React turn: see below. |
 | `session_search` | `search_history`, `around` | LIKE over FTS5, at this size. |
 | Context compression | `compression.py` | Folds on eviction, since there is one endless conversation. |
-| Fallback providers | `llm.create` | Cerebras is wired in; the user declined it, since it asks for payment details. |
+| Fallback providers | `llm.create` | A second provider can be added; none is. The user declined Cerebras: no free tier. |
 | Approvals | `approvals.py` | No "smart" mode: a model call per command. A no can say what to do instead, as in Hermes 0.23, and invisible characters ask first. Its pipe-to-shell, cloud-metadata and credential-upload checks have nothing to catch: the shell has no network, and a download piped into a shell is refused outright. |
 | Sandboxed commands | `sandbox.py` | Bubblewrap, not Docker: the host has about 500 MB free. |
 | Checkpoints, `/rollback` | `checkpoints.py` | Files only; the conversation is not rewound. |

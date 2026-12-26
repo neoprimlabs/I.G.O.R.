@@ -150,13 +150,16 @@ class _Provider:
         self.kwargs.append(kwargs)
         if self.error:
             raise self.error
-        return _reply(f"answer from cerebras {model}")
+        return _reply(f"answer from acme {model}")
 
 
-async def _with_cerebras(provider, groq, model=BIG):
+async def _with_acme(provider, groq, model=BIG):
     import os
-    os.environ["CEREBRAS_API_KEY"] = "test-key"
-    llm._provider_clients["cerebras"] = provider
+    os.environ["ACME_API_KEY"] = "test-key"
+    config.PROVIDERS["acme"] = ("https://acme.example/v1", "ACME_API_KEY")
+    config.FALLBACK_MODELS[BIG] = ["acme:gpt-oss-120b", SMALL]
+    llm._MODEL_DEFAULTS["acme:gpt-oss-120b"] = {"reasoning_effort": "low"}
+    llm._provider_clients["acme"] = provider
     llm._benched.clear()
     try:
         turn = llm.start_turn()
@@ -166,34 +169,40 @@ async def _with_cerebras(provider, groq, model=BIG):
             text = e
         return text, llm.end_turn(turn)
     finally:
-        del os.environ["CEREBRAS_API_KEY"]
+        del os.environ["ACME_API_KEY"], config.PROVIDERS["acme"], llm._MODEL_DEFAULTS["acme:gpt-oss-120b"]
+        config.FALLBACK_MODELS[BIG] = [SMALL]
         llm._provider_clients.clear()
 
 
-async def test_cerebras_is_the_first_backup() -> None:
+async def test_acme_is_the_first_backup() -> None:
     """Hermes' chain: a second provider serving the same model comes before 20b."""
-    cerebras, groq = _Provider(), _Groq({BIG})
-    text, notice = await _with_cerebras(cerebras, groq)
-    _check("a capped 120b is answered by Cerebras' gpt-oss-120b", text == "answer from cerebras gpt-oss-120b", str(text))
+    acme, groq = _Provider(), _Groq({BIG})
+    text, notice = await _with_acme(acme, groq)
+    _check("a capped 120b is answered by Acme' gpt-oss-120b", text == "answer from acme gpt-oss-120b", str(text))
     _check("Groq 20b is not touched", groq.asked == [BIG], str(groq.asked))
-    _check("Cerebras gets its own reasoning setting", cerebras.kwargs[0].get("reasoning_effort") == "low",
-           str(cerebras.kwargs))
-    _check("the notice names Cerebras", bool(notice) and "Cerebras gpt-oss-120b" in notice, str(notice))
+    _check("Acme gets its own reasoning setting", acme.kwargs[0].get("reasoning_effort") == "low",
+           str(acme.kwargs))
+    _check("the notice names Acme", bool(notice) and "Acme gpt-oss-120b" in notice, str(notice))
 
-    cerebras, groq = _Provider(_limit("Cerebras: too many requests")), _Groq({BIG})
-    text, notice = await _with_cerebras(cerebras, groq)
-    _check("when Cerebras is limited too, Groq 20b answers", text == f"answer from {SMALL}" and groq.asked == [BIG, SMALL],
+    acme, groq = _Provider(_limit("Acme: too many requests")), _Groq({BIG})
+    text, notice = await _with_acme(acme, groq)
+    _check("when Acme is limited too, Groq 20b answers", text == f"answer from {SMALL}" and groq.asked == [BIG, SMALL],
            f"{text} {groq.asked}")
     _check("and the notice names 20b", bool(notice) and SMALL in notice, str(notice))
 
-    cerebras, groq = _Provider(_status(openai.BadRequestError, 400, "unknown parameter reasoning_effort")), _Groq({BIG})
-    text, _ = await _with_cerebras(cerebras, groq)
+    acme, groq = _Provider(_status(openai.BadRequestError, 400, "unknown parameter reasoning_effort")), _Groq({BIG})
+    text, _ = await _with_acme(acme, groq)
     _check("a backup that rejects the request hands on to the next", text == f"answer from {SMALL}", str(text))
 
     llm._benched.clear()
     groq = _Groq({BIG})
-    await llm.complete(groq, BIG, "system", "hello", max_tokens=1024)
-    _check("with no key set, Cerebras is skipped", groq.asked == [BIG, SMALL], str(groq.asked))
+    config.PROVIDERS["acme"], config.FALLBACK_MODELS[BIG] = ("https://acme.example/v1", "ACME_API_KEY"), ["acme:x", SMALL]
+    try:
+        await llm.complete(groq, BIG, "system", "hello", max_tokens=1024)
+    finally:
+        del config.PROVIDERS["acme"]
+        config.FALLBACK_MODELS[BIG] = [SMALL]
+    _check("with no key set, a provider is skipped", groq.asked == [BIG, SMALL], str(groq.asked))
 
 
 async def test_other_failures_fail_over() -> None:
@@ -237,7 +246,7 @@ if __name__ == "__main__":
     asyncio.run(test_complete_falls_back())
     asyncio.run(test_both_limited_still_fails_clearly())
     asyncio.run(test_react_falls_back())
-    asyncio.run(test_cerebras_is_the_first_backup())
+    asyncio.run(test_acme_is_the_first_backup())
     asyncio.run(test_other_failures_fail_over())
     if _failures:
         print(f"\n{len(_failures)} FAILED: {', '.join(_failures)}")

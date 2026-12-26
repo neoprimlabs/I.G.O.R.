@@ -22,10 +22,11 @@ Last updated: **2026-12-26**
 September found about 130 unprompted posts in the last month against 27 from the user, mostly ignored. The user
 wants it working right on something, enough to show as a portfolio piece: a good morning digest, reminders that can be
 trusted, and a catch-all for ideas, links, photos and files, sorted into folders. IGOR speaks first only for the
-digest, a reminder, or a price or restock find. Free model, no new cost.
+digest or a reminder. Free model, no new cost.
 
-- **On:** the 10:00 digest (with news about IGOR's own models when there is any, `model_news.py`, since 12-26), price and stock watches (hourly), the hourly host watch, the overnight paper.
-- **Off, by lines in the server's config files, not deleted:** job watch, gig watch, basic income draft
+- **On:** the 10:00 digest (with news about IGOR's own models when there is any, `model_news.py`, since 12-26), the hourly host watch,
+  and overnight the search for a better free model (`model_trials.py`).
+- **Off, by lines in the server's config files, not deleted:** price and stock watches (12-26, at the user's word), job watch, gig watch, basic income draft
   (`schedule_config.md`), the check-in (`presence_config.md`), the weekday idea series (removed from
   `scheduled.json`). Each file has a `.bak-20261226` beside it.
 
@@ -36,8 +37,10 @@ digest, a reminder, or a price or restock find. Free model, no new cost.
    journal ("answered in code") on the server rather than asking the user for screenshots. Then record the demo.
 2. **Read the first real digests** with the new AI news (`ai_news.py`, live from 12-27). It was rehearsed four times;
    on the last, five same-day stories, but not the most discussed one of that day.
-3. **The overnight paper is undecided.** The user would like one whose information can be relied on. It still runs and
-   posts each morning. Do not tune it further as it is; decide what a reliable one would be, or switch it off.
+3. **Watch the model search finish.** The income paper was replaced on 2026-12-26: goal g3 is in the archive, its last
+   paper in `memory/work/g3/`. Each model in use gets 10 test jobs a night, so all three have full scores about six
+   nights in (2027-01-01). Read the answers marked wrong in `memory/model_trials.json`, "said", for a job marked unfairly.
+   The user decides on any switch. Do not suggest Cerebras or any service that needs a card.
 
 ## Known open
 
@@ -46,13 +49,14 @@ digest, a reminder, or a price or restock find. Free model, no new cost.
 - **A wrong claim in the news** is only as good as the page it was written from; numbers are copied by a model.
 - **`user.md` is at its 1500 character cap**, so new facts about the user are refused until something is trimmed.
 - **Photos sent before 2026-12-26** exist only as descriptions; the originals were never kept.
+- **Requests:** 100 a day per model on Groq, found 2026-12-26; see CLAUDE.md.
 - Moving the main model to Claude was looked at in November and put on hold by the user.
 - React has never been measured at different `reasoning_effort`.
 - ARCHITECTURE.md is at its ceiling (37000 characters, 5000 in the summary): trim before adding.
 
 ## Tests
 
-Every `tests/test_*.py` but `test_models_live.py` and `test_router_verdicts.py` is offline; 88 files, all passing
+Every `tests/test_*.py` but `test_models_live.py` and `test_router_verdicts.py` is offline; 89 files, all passing
 2026-12-26. They can run side by side (`xargs -P 6`), and the gate runs them again. `test_no_pii_committed.py` guards the
 public repo. Run `test_models_live.py` after changing `config.MODELS`, and `eval_self_describe.py` after changing
 the router prompt, SelfDescribe or ARCHITECTURE's summary; both spend tokens.
