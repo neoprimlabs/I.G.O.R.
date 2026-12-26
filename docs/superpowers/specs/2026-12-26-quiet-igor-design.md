@@ -37,3 +37,9 @@ confirmation of something that did not happen.
 Every reminder and save the user has asked for since September is replayed against the new code, with
 awkward ones added: after midnight, am or pm missing, cancelled in passing. All pass before it ships. Then
 two weeks of ordinary use; a miss is fixed and restarts the two weeks.
+
+## Built, 2026-12-26
+
+`ai_news.py`, `reminders.py` and `saved.py`; ARCHITECTURE describes them. One change from what was discussed: when am or
+pm is missing, IGOR does not ask first. It sets the likelier one, says which, and "pm" on its own moves it, so
+a reminder is never left unset because a question went unanswered.
