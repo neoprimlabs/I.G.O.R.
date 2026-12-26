@@ -73,20 +73,25 @@ class IgorBot(discord.Client):
         # Cache the DM channel for proactive messages (monitor digests, rate limit notices)
         self._dm_channel = message.channel
 
-        content, prefer_tools = message.content, False
+        content, prefer_tools, attached = message.content, False, None
         # Only the authorised user's attachments are read: each one costs an API call,
         # and anyone else's message is dropped by the orchestrator anyway.
         if message.attachments and message.author.id == config.AUTHORIZED_USER_ID:
+            import saved
             from agents import inbound
             try:
                 async with message.channel.typing():
+                    await saved.hold(message.attachments)
+                    attached = (message.content, [])
                     parts, prefer_tools = await inbound.read(message.attachments, ask=content)
+                attached = (message.content, parts)
                 content = inbound.combine(content, parts)
             except Exception as e:
                 logger.error("Reading attachments failed - %s: %s", type(e).__name__, e)
 
         try:
-            result = await self._orchestrator.process(message.author.id, content, prefer_tools=prefer_tools)
+            result = await self._orchestrator.process(message.author.id, content, prefer_tools=prefer_tools,
+                                                      attached=attached)
         except Exception as e:
             logger.error("Unhandled error in message processing - %s: %s", type(e).__name__, e)
             return

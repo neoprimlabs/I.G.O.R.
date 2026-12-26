@@ -501,7 +501,8 @@ class Orchestrator:
         from context_store import load_timed
         self._context: list[dict] = load_timed(_CONTEXT_KEEP)
 
-    async def process(self, user_id: int, content: str, prefer_tools: bool = False) -> tuple[str, bool] | None:
+    async def process(self, user_id: int, content: str, prefer_tools: bool = False,
+                      attached: tuple[str, list[str]] | None = None) -> tuple[str, bool] | None:
         """Entry point for every incoming message.
 
         Returns None for unauthorized users (silent drop, no acknowledgment).
@@ -509,9 +510,19 @@ class Orchestrator:
         Prefixes: "file: <task>" sends response as a downloadable file.
         prefer_tools: an attached document is longer than the part in the message, and
         only React can page through the rest.
+        attached: what was typed beside files sent with the message, and what was read from them.
         """
         if user_id != config.AUTHORIZED_USER_ID:
             return None
+
+        # Files are kept as they came, before any model reads about them. See saved.py.
+        import saved
+        kept_note = ""
+        if attached is not None:
+            reply, kept_note = await saved.arrived(*attached)
+            if reply is not None:
+                self._update_context(content, reply, route="Saved")
+                return reply, False
 
         # A yes or no to a command waiting for approval belongs to the turn that is
         # waiting, not to a new one.
@@ -554,6 +565,9 @@ class Orchestrator:
             said = board.command(content)
             if said is not None:
                 return said, False
+            said = await self._held_or_reminded(content)
+            if said is not None:
+                return said, False
             note = commands.steer_text(content)
             if note is not None:
                 carry = self._live_carry
@@ -581,7 +595,29 @@ class Orchestrator:
                 if content is None:
                     return "There is no message to retry.", False
                 prefer_tools = prefer_tools or content.startswith("[Document the user sent")
-            return await self._turn(content, prefer_tools, seq)
+            result = await self._turn(content, prefer_tools, seq)
+        if result is None or result[1]:
+            return result
+        from agents.react import _UNTRUSTED_OPEN as _FROM_OUTSIDE
+        if _FROM_OUTSIDE not in content:
+            kept_note = saved.idea_in(content)
+        return (f"{result[0]}\n\n{kept_note}" if kept_note else result[0]), False
+
+    async def _held_or_reminded(self, content: str) -> str | None:
+        """Reminders and saved things, which code answers whole. None is anything else."""
+        import reminders
+        import saved
+        words = re.sub(r"^\(voice note\)\s*", "", content)
+        last = self._last_reply() or ""
+        asked = next((m.get("content") or "" for m in reversed(self._context) if m.get("role") == "user"), "")
+        reply = reminders.answer(words, last_reply=last, newer=saved.touched())
+        route = "Reminder"
+        if reply is None:
+            reply, route = await saved.answer(words, (asked, last)), "Saved"
+        if reply is not None:
+            logger.info("%s: answered in code", route)
+            self._update_context(content, reply, route=route)
+        return reply
 
     async def _command(self, command: str) -> str:
         import commands

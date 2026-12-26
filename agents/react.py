@@ -958,8 +958,9 @@ def _is_goal_list(name: str, args: dict) -> bool:
 
 
 # memory/work/ holds papers and findings written from web text overnight; memory/inbox/
-# holds documents the user sent, which can carry anyone's words.
-_UNTRUSTED_FOLDERS = ("work", "inbox")
+# holds documents the user sent, which can carry anyone's words; memory/saved/ holds page
+# titles and photo descriptions beside what the user asked to keep.
+_UNTRUSTED_FOLDERS = ("work", "inbox", "saved")
 
 
 def _reads_work_folder(name: str, args: dict) -> bool:

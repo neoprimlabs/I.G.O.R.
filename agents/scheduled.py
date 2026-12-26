@@ -41,9 +41,11 @@ import prerun
 
 logger = logging.getLogger(__name__)
 
-_MAX_PENDING = 20
-_MAX_AHEAD = timedelta(days=30)
+_MAX_PENDING = 40
+_MAX_AHEAD = timedelta(days=400)     # A yearly renewal, said just after the last one.
 _MAX_ATTEMPTS = 10
+# The user's own reminder costs nothing to send again, and Discord can be out for longer than ten minutes.
+_REMINDER_ATTEMPTS = 1440
 _LATE_AFTER = timedelta(minutes=5)
 _AT_FORMAT = "%Y-%m-%d %H:%M"
 _BARE_TIME = re.compile(r"^\d{1,2}:\d{2}$")
@@ -203,7 +205,7 @@ def _due(at: Optional[str], in_minutes: Optional[int], window: Optional[str],
     if due <= now:
         return None, f"{_local(due.isoformat())} has already passed. It is now {clock.time_line(now)}."
     if due - now > _MAX_AHEAD:
-        return None, "messages can be scheduled at most 30 days ahead."
+        return None, "messages can be scheduled at most 400 days ahead."
     return due, ""
 
 
@@ -714,7 +716,7 @@ async def deliver_due(send_fn: Callable[[str], Awaitable[bool]],
                 if x["id"] != entry["id"]:
                     continue
                 x["attempts"] = x.get("attempts", 0) + 1
-                if x["attempts"] >= _MAX_ATTEMPTS:
+                if x["attempts"] >= (_REMINDER_ATTEMPTS if x.get("reminder") else _MAX_ATTEMPTS):
                     x["failed"] = True
                     logger.error("Scheduled message %s failed %d times, giving up", x["id"], x["attempts"])
                 else:

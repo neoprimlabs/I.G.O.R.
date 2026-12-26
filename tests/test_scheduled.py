@@ -119,7 +119,7 @@ def test_add_rejects() -> None:
 
     rejects = [
         ("a time already past", dict(content="x", at="2026-09-11 20:00")),
-        ("more than 30 days out", dict(content="x", at="2026-10-13 10:00")),
+        ("more than 400 days out", dict(content="x", at="2027-11-13 10:00")),
         ("empty content", dict(content="   ", in_minutes=5)),
         ("no time at all", dict(content="x")),
         ("both at and in_minutes", dict(content="x", at="2026-09-12 14:00", in_minutes=5)),
@@ -133,11 +133,11 @@ def test_add_rejects() -> None:
                f"{reply!r} {_stored(path)}")
 
     path = _fresh_store()
-    for i in range(20):
+    for i in range(scheduled._MAX_PENDING):
         scheduled.add(f"message {i}", in_minutes=10 + i, now=NOW)
     reply = scheduled.add("one too many", in_minutes=60, now=NOW)
-    _check("the 21st pending message is refused",
-           reply.startswith("Not scheduled") and len(_stored(path)) == 20, reply)
+    _check("one more than the limit is refused",
+           reply.startswith("Not scheduled") and len(_stored(path)) == scheduled._MAX_PENDING, reply)
 
 
 def test_list_and_cancel() -> None:

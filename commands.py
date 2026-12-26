@@ -23,7 +23,10 @@ _SAVE_SKILL = re.compile(r"^\W*(?:(?:please|igor|can you|could you|would you|let
                          r"|(?:an?\s+)?(?:new\s+)?skill\s+(?:from|of|for|out of)\s+(?:that|this|it)\b)",
                          re.IGNORECASE)
 
-HELP = ("These take no model call. stop ends what I am working on. retry runs your last message "
+HELP = ("These take no model call. remind me to do something, with a day and time, sets a reminder; what's scheduled "
+        "lists them, and saying it is done cancels one. idea: with an idea, save this, a link, a photo or a file on its own "
+        "is kept in a folder; show my folders, show my ideas or find my photo of something brings it back, and move that to "
+        "a folder or delete that changes it. stop ends what I am working on. retry runs your last message "
         "again. undo removes your last message and my reply from the conversation; files stay as "
         "they are. usage shows the tokens spent today. status shows what is running and what is "
         "scheduled. rollback lists file changes I can put back. heartbeat every 1h, with a link, "

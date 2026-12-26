@@ -14,7 +14,7 @@ systemd. Groq free tier via the `openai` SDK, Exa for search, markdown and SQLit
   maps typography; refusals come from the models, not from IGOR.
 - **No external accounts.** No posting, email or social media. IGOR drafts; a
   human publishes. It never buys anything and never applies for a job.
-- **No self-restart.** `restart_self` only tells the user a change needs deploying.
+- **No self-restart.** `restart_self` only says a change needs deploying.
 - **No container.** `shell` and `python_run` run in bubblewrap (`sandbox.py`): no
   network, secrets or sealed memory, read-only but `/tmp`, `.git` and
   `memory/workspace`; refused if it cannot start. The shell also refuses a blocklist and DMs the user for a yes
@@ -31,7 +31,7 @@ request through `load_tools`. `send_file` sends Word, PDF, Excel or CSV.
 **Fallback.** On a 120b rate limit, Direct and React use `gpt-oss-20b` until
 Groq's reset.
 
-**Commands** in code: `stop`, `retry`, `undo`, `usage`, `status`, `help`, `skills`, `steer`, `btw`, `board`, `plugins`.
+**Commands** in code: see `help`.
 
 **Routing.** Fourteen fast paths in code, then one router call
 (`qwen/qwen3.8-27b`) returning one word. Any router failure goes to React.
@@ -46,15 +46,16 @@ Groq's reset.
 | SelfDescribe | `SELF` - about IGOR itself | 120b | none; this file, Hermes ledger if named |
 
 **Scheduled jobs** in `monitor.setup()`: morning digest (10:00 local), price watch, stock watch (both hourly), and,
-switched off since 2026-12-26, job watch, gig watch and a Monday advocacy draft; all retimed or switched on request.
-Also a Groq model check, presence (10 min), due scheduled messages and the page heartbeat (60s), the overnight tick (hourly).
+off since 2026-12-26, job watch, gig watch and a Monday advocacy draft; all retimed or switched on request.
+Also a Groq model check, due messages and the page heartbeat (60s), the overnight tick (hourly).
 
 **Watchers** (prices, restocks, jobs, gigs) stay silent unless something changed.
 
-**Scheduled messages**: `scheduled_message` keeps timed messages in
-`memory/scheduled.json`; one can run a script first or read another's output.
-**Presence** is separate: one check-in
-a day behind code gates, off unless `memory/presence_config.md` says `state: on`.
+**Reminders** (`reminders.py`) are set, moved and cancelled in code.
+**Saved things** (`saved.py`): ideas, links, photos and files the user sends to keep, in folders, sent back
+on request: "show my folders", "find my photo of ...".
+**Scheduled messages**: `scheduled_message` keeps other timed messages.
+**Presence**: a daily check-in, off unless `memory/presence_config.md` says `state: on`.
 
 **Overnight loop**: hourly 00:00-06:59 local, a fixed pipeline with no acting tools works the standing goals in `memory/goals.md` into sourced
 papers, proposals and skill drafts in `memory/work/`, reported in the digest. Nothing is applied
@@ -110,7 +111,7 @@ A Discord DM travels this path every time:
 1. **`interfaces/discord_bot.py` `on_message`** - ignores its own messages and
    anything that is not a DM, caches the channel for proactive sends. The user's
    attachments go through `agents/inbound.py` first: voice notes become text
-   (Whisper; a stock no-speech phrase is silence unless the clip has speech), up to 3 images are described by qwen inside untrusted markers, and
+   (Whisper), up to 3 images are described by qwen as untrusted text, and
    PDFs, Word, Excel, PowerPoint, EPUB, OpenDocument, notebooks and text are saved to `memory/inbox/` (untrusted)
    with the text in the message; a long one goes to React with a 20b summary instead. A video goes the same way:
    ffmpeg, sandboxed, gives Whisper its sound and qwen 3 frames.
@@ -121,7 +122,8 @@ A Discord DM travels this path every time:
    message, no model). Other messages take one turn at a time, in order (Hermes' queue
    mode); `stop` ends the turn in flight at its next step. `steer <note>` reaches it there as
    a user message, or gets its own turn if too late (Hermes' /steer); `btw <question>` while
-   one runs is answered by Direct on 20b (Hermes' /btw). Outside text can use neither.
+   one runs is answered by Direct on 20b (Hermes' /btw). Reminders and saved things are answered
+   before the queue too. Outside text can use none of these.
 3. **File-mode sniff** - a `file:` prefix sets `file_mode` and is stripped. A
    `file:` request skips the router and goes to React. Run-together times are
    spelled out (`100am` -> `1:00am`).
@@ -165,7 +167,7 @@ A Discord DM travels this path every time:
 8. **`discord_bot`** - `_sanitize` maps typographic punctuation to ASCII, then
    chunks to Discord's 2000-char limit.
 9. **`orchestrator.follow_through`** - once a React reply is sent, `followthrough.py`
-   may run more rounds on it (see the summary), typing in Discord while one runs.
+   may run more rounds on it (see the summary).
 
 ---
 
@@ -295,6 +297,15 @@ retry, except for proof checks.
 
 ### Scheduled messages and presence
 
+**Reminders** (`reminders.py`): one moment, read by code and stored as dictated words, up to 400 days out. Between
+midnight and 5:00 "tomorrow" is the coming day. An assumed am or pm, or no time (10:00), is said, and "pm" or
+"make it 11" fixes it within 20 minutes; "taken care of" cancels by matching words; `snooze`. Repeats, conditions and
+limits ("before noon") go to React. Retried for a day if Discord is out.
+
+**Saved things** (`saved.py`): `index.json`, originals in `files/`, a readable page per folder. A bare link, a photo
+with no words, "idea: ..." or "save this" is kept; other files are read and kept, a long paste only read. 8 MB each,
+200 MB in all; "Saved" is said after reading it back; deleted things last 30 days. The folder is untrusted to React.
+
 React can only give a `brief`, written to be self-contained. When due,
 `compose.write` runs React fresh - no history, read-only tools (`search`,
 `fetch_url`, `memory_read`, `search_memory`), 180s timeout; a brief naming IGOR
@@ -302,15 +313,12 @@ gets the self summary and memory's file names; code lists the new files it names
 that, the tool-less `compose()` writes it, then the brief itself goes. Dictated words, in double quotes, stay verbatim. A brief can ask
 to speak only if something is so; the run answers `[SILENT]` and nothing goes (Hermes' cron).
 
-A second brief due within 5 minutes of a pending one is merged into it. A correction
-is `update`, which edits a pending message in place by id. `repeat` (daily, weekdays, weekly) moves
+A second brief due within 5 minutes of a pending one is merged into it; `update` edits one by id. `repeat` (daily, weekdays, weekly) moves
 the entry to its next local occurrence, so 09:00 survives
 daylight saving; an interval (3 hours at the shortest, 5 minutes with a script) steps by its
 minutes. `times` limits the runs; a run ending `[DONE]` on its own line ends the series (Hermes'
-LOOP_COMPLETE) and says so; one ending a line is dropped. After downtime: one late message, never a backlog; resuming
-a paused entry skips what was missed. Repeating messages are never merged; each
-delivery spends 120b tokens and sees the series' last three messages and a line
-each of the 20 before, marked sent, never built. An IGOR
+LOOP_COMPLETE) and says so. After downtime: one late message, never a backlog. Each repeat
+sees the series' last three messages and a line each of the 20 before, marked sent, never built. An IGOR
 series gets its subject from code, by date, and this file's paragraphs on it (`_area_detail`).
 
 **Scripts and chains** (`prerun.py`, Hermes' cron `script`, `no_agent`, `context_from`): a message
@@ -319,15 +327,10 @@ Claude Code adds one. It runs first in the sandbox, but with the network and its
 (`IGOR_STATE`), 60s, and can read ordinary memory. Printing nothing or `{"wakeAgent": false}`
 means no model call and no message; failures alert once a streak. `script_only`, or no brief, sends
 what it prints with no model. `context_from` reads up to 3 other
-messages' latest output (`scheduled_outputs.json`); `keep_only` keeps a result unsent. A writer
-sees all this as outside text.
+messages' latest output (`scheduled_outputs.json`); `keep_only` keeps a result unsent. A writer sees all this as outside text.
 
-Presence writes on 120b. Gates in code before any model call: silent 03:00-11:00 local, 4h
-between messages, 2 a day, 6 calls a day, never within 20 minutes of a live
-conversation; the daily check-in waits 2h after the user last spoke. It sees
-the user's messages from 3 days, `user.md` and its last 5 check-ins; both triggers get the
-standing preferences and no tasks or drafts. Not sent: one on IGOR's own posts or workings, or a
-check-in on a subject of its last 3.
+Presence writes on 120b behind gates in code: silent 03:00-11:00 local, 4h between messages, 2 a day,
+never within 20 minutes of a live conversation. It sees 3 days of messages, `user.md` and 5 check-ins. Not sent: one on IGOR's own workings or a subject of its last 3.
 
 **Heartbeat** (`heartbeats.py`, Hermes' /heartbeat; not `heartbeat.txt`):
 `heartbeat every 1h <request with links>`, 15m to 7d, up to 3 pages, one at a time,
@@ -380,10 +383,9 @@ in prerun's sandbox on `startup`, `pre_tool_call` (exit 2 or JSON blocks; anythi
 sends its rendered prompt plainly or through a read-only run, 24 a day.
 
 **Dashboard** (`dashboard.py`, Hermes' web dashboard): tabs for chat, Agents (13 cards, a week of calls per
-ledger label in `memory/agent_activity.json`), Tasks, Memory and System. Status needs no login on loopback, other
-Hosts refused; chat, notes, proposals and the night's work need the key in `memory/private/dashboard.key`, which
+ledger label), Tasks, Memory and System. Status needs no login on loopback; chat, notes, proposals and the night's work need the key in `memory/private/dashboard.key`, which
 no tool or sandbox reads; the PC launcher fetches it over SSH. Voice (`voice.py`): Whisper hears Talk, labelled
-`(voice note)`; replies are read in Orpheus, or the browser's voice while Orpheus is refused.
+`(voice note)`; Orpheus or the browser reads replies.
 
 ### Plugins, the board and the browser
 
@@ -568,9 +570,7 @@ file: Monitor reports what runs.
 chars) in the background. `_window` puts it
 first as a system record, at most a fifth of the budget; not for SelfDescribe.
 
-**Memory holds preferences, history and user facts, never architecture.**
-Anything checkable against source belongs in
-this file and is read with `read_file`.
+**Memory holds preferences, history and user facts, never architecture**, which belongs in this file.
 
 ### Agent prompt override pattern
 
@@ -596,8 +596,8 @@ prompt in play.
 **What executes today.** `igor.service` runs `main.py`. User `igor` has no sudoers
 entry, so only root-owned scripts restart IGOR. What protects the system:
 
-- systemd `Restart=always` - a bad deploy is a visible crash loop
-- `heartbeat.sh`, 2-minute timer: Discord silent past 300s restarts IGOR and alerts, once per half hour, never during a deploy
+- systemd `Restart=always`
+- `heartbeat.sh`, 2-minute timer: Discord silent past 300s restarts IGOR and alerts
 - `prestart.sh`, systemd `ExecStartPre`, root: a start runs only the tree the last
   deploy approved (commit, tracked diff, untracked `.py`). Anything else is set
   aside for review, reset and alerted; it fails closed. The file tools refuse
@@ -619,8 +619,7 @@ Below the host, the PC's `scripts/backup_memory.ps1` and the hourly `memory-push
 
 ## Known sharp edges
 
-1. **The router can misroute at the margins** (35 of 35 live, 2026-10-22). Guards
-   cover the harmful cases; Monitor, SelfDescribe and Direct hand off what is not theirs.
+1. **The router can misroute at the margins.** Monitor, SelfDescribe and Direct hand off what is not theirs.
 2. **Oracle Always Free** can terminate the instance, as in July 2026.
 3. **The critic is off** (`ENABLE_CRITIC`), so `_critic_pass` never runs.
 
@@ -628,8 +627,5 @@ Below the host, the PC's `scripts/backup_memory.ps1` and the hourly `memory-push
 
 ## Deliberately not built
 
-Described in `IGOR_SPEC.md` or `GAMEPLAN.md`, absent from the code:
-
-- **Dev and Comms as separate specialists.** Absorbed into React.
-- **Any UI beyond Discord and the dashboard.** Spec Phase 2.
-- **Multi-user anything.**
+In `IGOR_SPEC.md` or `GAMEPLAN.md`, not in the code: Dev and Comms as separate specialists, any UI beyond
+Discord and the dashboard, multi-user anything.
