@@ -24,7 +24,7 @@ wants it working right on something, enough to show as a portfolio piece: a good
 trusted, and a catch-all for ideas, links, photos and files, sorted into folders. IGOR speaks first only for the
 digest, a reminder, or a price or restock find. Free model, no new cost.
 
-- **On:** the 10:00 digest, price and stock watches (hourly), the hourly host watch, the overnight paper.
+- **On:** the 10:00 digest (with news about IGOR's own models when there is any, `model_news.py`, since 12-26), price and stock watches (hourly), the hourly host watch, the overnight paper.
 - **Off, by lines in the server's config files, not deleted:** job watch, gig watch, basic income draft
   (`schedule_config.md`), the check-in (`presence_config.md`), the weekday idea series (removed from
   `scheduled.json`). Each file has a `.bak-20261226` beside it.
@@ -52,7 +52,7 @@ digest, a reminder, or a price or restock find. Free model, no new cost.
 
 ## Tests
 
-Every `tests/test_*.py` but `test_models_live.py` and `test_router_verdicts.py` is offline; 87 files, all passing
+Every `tests/test_*.py` but `test_models_live.py` and `test_router_verdicts.py` is offline; 88 files, all passing
 2026-12-26. They can run side by side (`xargs -P 6`), and the gate runs them again. `test_no_pii_committed.py` guards the
 public repo. Run `test_models_live.py` after changing `config.MODELS`, and `eval_self_describe.py` after changing
 the router prompt, SelfDescribe or ARCHITECTURE's summary; both spend tokens.

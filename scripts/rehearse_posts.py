@@ -12,6 +12,8 @@ On the server, as igor:
     cd /opt/igor && venv/bin/python scripts/rehearse_posts.py checkin [--dry-run]
     cd /opt/igor && venv/bin/python scripts/rehearse_posts.py series <id> [YYYY-MM-DD] [--dry-run]
     cd /opt/igor && venv/bin/python scripts/rehearse_posts.py news [--dry-run]
+    cd /opt/igor && venv/bin/python scripts/rehearse_posts.py model
+model writes the section on IGOR's own models, with no tokens; a source read for the first time is not news.
 news writes the digest's AI section as it would run now: about 4000 of 120b and 5000 of 20b.
 A series run is dated its next due day unless a date is given, which picks the subject an IGOR series
 rotates to. --dry-run shows what the run would be given and stops before any model call.
@@ -101,6 +103,19 @@ def _news(dry: bool) -> None:
     print("\n" + str(asyncio.run(monitor._fetch_and_synthesize_ai_news(now))))
 
 
+def _model() -> None:
+    import openai
+    import config
+    import model_news
+    from agents import monitor
+    monitor._client = openai.AsyncOpenAI(api_key=config.GROQ_API_KEY, base_url="https://api.groq.com/openai/v1",
+                                         max_retries=5)
+    text, done = asyncio.run(model_news.section(config.MODELS, monitor._offered_models, set(monitor._load_seen_news())))
+    done()
+    print(f"\n{text or '(nothing new, so no section)'}\n")
+    print({k: len(v) for k, v in model_news._load().items() if isinstance(v, list)})
+
+
 def main(argv: list[str]) -> None:
     sys.path.insert(0, str(SOURCE))
     sys.path.insert(0, str(SOURCE / "scripts"))
@@ -109,7 +124,7 @@ def main(argv: list[str]) -> None:
         logging.getLogger(noisy).setLevel(logging.WARNING)
     args = [a for a in argv if not a.startswith("--")]
     dry = "--dry-run" in argv
-    if not args or args[0] not in ("checkin", "series", "news") or (args[0] == "series" and len(args) < 2):
+    if not args or args[0] not in ("checkin", "series", "news", "model") or (args[0] == "series" and len(args) < 2):
         sys.exit(__doc__)
     import config
     import context_store
@@ -128,6 +143,8 @@ def main(argv: list[str]) -> None:
                 _checkin(dry)
             elif args[0] == "news":
                 _news(dry)
+            elif args[0] == "model":
+                _model()
             else:
                 _series(args[1], args[2] if len(args) > 2 else "", dry)
         finally:

@@ -19,7 +19,7 @@ _CONFIG_EDITABLE = {
 # Monitor gates sections with an exact string match, so an invented name is
 # silently ignored rather than erroring. Validate before writing.
 _VALID_DIGEST_SECTIONS = frozenset({
-    "tasks", "projects", "daily_forecast", "ai_news", "unreal_news", "overnight",
+    "tasks", "projects", "daily_forecast", "ai_news", "model_news", "unreal_news", "overnight",
 })
 
 _CONFIG_SYSTEM_PROMPT = """You edit configuration files for I.G.O.R., a personal assistant. The user describes a change in plain language and you produce the complete new file.
@@ -27,13 +27,14 @@ _CONFIG_SYSTEM_PROMPT = """You edit configuration files for I.G.O.R., a personal
 You may edit exactly one file:
 
 digest_config.md - which sections appear in the morning digest.
-Sections must come from this list, spelled exactly: tasks, projects, daily_forecast, ai_news, unreal_news, overnight.
+Sections must come from this list, spelled exactly: tasks, projects, daily_forecast, ai_news, model_news, unreal_news, overnight.
+model_news is news about the models IGOR itself runs on.
 Any other name is silently ignored by the digest, so never invent one.
 
 Rules:
 - Change only what the user asked for. Preserve every other line exactly as it is, including headers, comments and unrelated sections.
 - When something runs - the digest's time, how often a watch runs - is not set here. For that, do not edit anything: reply with a single line saying so.
-- There is no watchlist file. Adding news to watch means a digest section (ai_news, unreal_news). Watching anything else - a price, a page, a channel - is not a change to this file.
+- There is no watchlist file. Adding news to watch means a digest section (ai_news, model_news, unreal_news). Watching anything else - a price, a page, a channel - is not a change to this file.
 - If the request is unclear, or is not a change to this file, do not invent an edit. Reply with a single line explaining the problem and nothing else.
 
 Output format, exactly:

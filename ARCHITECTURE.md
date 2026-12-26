@@ -337,15 +337,16 @@ never within 20 minutes of a live conversation. It sees 3 days of messages, `use
 plus `pause`, `resume`, `clear`. Code diffs each page's visible text, ignoring times;
 only a change reaches 20b, tool-less, which writes a line or `NO_REPLY`. 12 a day.
 
-The job watch reads RemoteOK, WWR, Remotive, and Greenhouse (each new post's page) and Ashby boards of AI
-hirers; code filters (years asked too, by job_search.md's `## Most years asked`), 20b judges each twice by its asks; an APPLY sends it. React's `search` (`source: jobs`) reads them
-live, pay as stated; a user's job request forces that search first,
-with user.md in the prompt and no read_file. The gig watch (`agents/gigs.py`)
-reads the n8n forum Jobs board, r/forhire [Hiring] and HN "Who is hiring?" contract
-posts; red flags drop, blocking the poster; picks go out in the post's own words.
+The job watch reads RemoteOK, WWR, Remotive, and Greenhouse and Ashby boards of AI hirers; code filters (years
+too, by job_search.md), 20b judges each twice; an APPLY sends it. React's `search` (`source: jobs`) reads them
+live; a user's job request forces that search first, with user.md in the prompt. The gig
+watch (`agents/gigs.py`) reads the n8n forum, r/forhire and HN contract posts; red flags block the poster.
 
 **AI news** (`ai_news.py`): lab, press and Hacker News feeds, a day old (3 if thin), plus one search; 120b picks
 up to 5 and writes each from its page; code adds outlet, age and link and drops repeats.
+
+**Model news** (`model_news.py`, no model call): what changed for IGOR's own models - Groq shutdown dates, changelog,
+outages, new models, weights, stories. Left out when nothing is new.
 
 ### ConfigEdit
 

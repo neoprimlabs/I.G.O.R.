@@ -349,6 +349,10 @@ async def _memory_tick() -> None:
         logger.error("Memory review by day failed - %s: %s", type(e).__name__, e)
 
 
+async def _offered_models() -> list[str]:
+    return [m.id for m in (await _client.models.list()).data]
+
+
 async def _check_model_update() -> None:
     if _send_fn is None or _client is None:
         return
@@ -1059,6 +1063,19 @@ async def _morning_digest(now: Optional[datetime] = None) -> None:
             lines.append("Nothing new worth your time since yesterday.")
         lines.append("")
 
+    model_news_sent = None
+    if "model_news" in sections:
+        try:
+            import model_news
+            text, model_news_sent = await model_news.section(config.MODELS, _offered_models, set(_load_seen_news()), now=now)
+        except Exception as e:
+            logger.error("Model news failed - %s: %s", type(e).__name__, e)
+            text = ""
+        if text:
+            lines.append("**IGOR's Model:**")
+            lines.append(text)
+            lines.append("")
+
     if "unreal_news" in sections:
         lines.append("**Unreal Engine:**")
         unreal_news = await _fetch_and_synthesize_unreal_news()
@@ -1087,6 +1104,9 @@ async def _morning_digest(now: Optional[datetime] = None) -> None:
     except Exception as e:
         logger.error("Morning digest send failed - %s: %s", type(e).__name__, e)
         return
+
+    if model_news_sent is not None:
+        model_news_sent()
 
     if _send_file_fn is not None:
         for paper in papers:
@@ -1191,6 +1211,9 @@ def status_block() -> str:
     # The digest's sections, from the file the digest itself reads. A hand-written watchlist
     # stood here until 2026-11-03 and listed Unreal news and positive headlines, neither of which ran.
     status_lines.append("Morning digest sections: " + ", ".join(_get_digest_sections()))
+    if "model_news" in _get_digest_sections():
+        import model_news
+        status_lines.append(model_news.status())
     status_lines.append(_watcher_status())
     try:
         from agents import scheduled
