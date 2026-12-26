@@ -148,6 +148,69 @@ def test_what_it_refuses() -> None:
     _check("an unknown action", routines.run_tool({"action": "pause"}).startswith("[routine_schedule refused"))
 
 
+def test_switched_off_and_back() -> None:
+    from agents import monitor
+    path = _fresh(FILE + "\n## job_watch\ntime: 09:05 local\n")
+    _check("on when the file says nothing", all(routines.is_on(r) for r in [*routines.ROUTINES, *routines.SWITCH_ONLY]))
+    out = routines.run_tool({"action": "turn_off", "routine": "job_watch"})
+    text = path.read_text(encoding="utf-8")
+    _check("off, and said so", out.startswith("Done") and not routines.is_on("job_watch"), out)
+    _check("its time is kept for when it returns", "state: off" in text and "time: 09:05 local" in text
+           and routines.setting("job_watch")["at"][:2] == (9, 5), text)
+    _check("the others are untouched", routines.is_on("gig_watch") and routines.is_on("morning_digest"))
+    _check("the list says it is off", "job_watch (job watch): switched off" in routines.listing(), routines.listing())
+    _check("so does the status line", "switched off" in monitor._job_line("job_watch", datetime.now(timezone.utc)))
+    _check("twice changes nothing", "already off" in routines.switch("job_watch", False)
+           and path.read_text(encoding="utf-8") == text)
+    routines.change("job_watch", at="08:00")
+    _check("retiming it does not switch it on", not routines.is_on("job_watch"))
+    out = routines.switch("job_watch", True)
+    _check("and back on, at its new time", routines.is_on("job_watch") and routines.setting("job_watch")["at"][:2] == (8, 0)
+           and path.read_text(encoding="utf-8").count("state:") == 1, out)
+    _check("the Monday draft switches too", routines.switch("advocacy_draft", False).startswith("Done")
+           and not routines.is_on("advocacy_draft"))
+    _check("the heartbeat does not", routines.switch("heartbeat", False).startswith("[routine_schedule refused"))
+
+
+def test_an_off_job_does_nothing() -> None:
+    from agents import gigs, jobs, monitor
+    _fresh("".join(f"## {r}\nstate: off\n\n" for r in ("job_watch", "gig_watch", "advocacy_draft", "morning_digest")))
+    ran, sent = [], []
+
+    async def send(text):
+        sent.append(text)
+        return True
+
+    async def gig_run(send_fn):
+        ran.append("gigs")
+        return "ran"
+
+    real = jobs.collect, gigs.run, monitor._send_fn, monitor._client
+    try:
+        jobs.collect, gigs.run = lambda: ran.append("jobs") or [], gig_run
+        monitor._send_fn, monitor._client = send, object()
+        for job in (monitor._job_watch, monitor._gig_watch, monitor._weekly_advocacy_draft, monitor._morning_digest):
+            asyncio.run(job())
+        _check("nothing fetched and nothing sent", not ran and not sent, f"{ran} {sent}")
+        routines.switch("gig_watch", True)
+        asyncio.run(monitor._gig_watch())
+        _check("switched on, it runs at the next time with no restart", ran == ["gigs"], str(ran))
+    finally:
+        jobs.collect, gigs.run, monitor._send_fn, monitor._client = real
+
+
+def test_asking_reaches_the_tool() -> None:
+    from orchestrator import _NOT_RETIMING, _ROUTINE, _TIMING
+
+    def routed(text):
+        return bool(_ROUTINE.search(text) and _TIMING.search(text) and not _NOT_RETIMING.search(text))
+    for text in ("turn off the job watch", "turn the gig alerts back on", "stop the basic income draft",
+                 "switch the morning digest off", "pause the stock watch"):
+        _check(f"routed: {text}", routed(text))
+    for text in ("what's in the digest", "any new job alerts worth a look", "add weather to the digest"):
+        _check(f"left alone: {text}", not routed(text))
+
+
 def test_monitor_starts_with_the_file() -> None:
     from agents import monitor
 

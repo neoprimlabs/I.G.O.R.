@@ -407,12 +407,12 @@ _TOOLS = [
     },
     {
         "name": "routine_schedule",
-        "description": "When IGOR's own routines run: the morning digest, the job and gig watches (daily times) and the price and stock watches (every so many hours). list: each one's timing and next run. change: set one, live from now on. Not for messages to the user: that is scheduled_message.",
+        "description": "When IGOR's own routines run: the morning digest, the job and gig watches (daily times) and the price and stock watches (every so many hours). list: each one's timing and next run. change: set one, live from now on. turn_off / turn_on: stop one or bring it back, also the Monday advocacy_draft. Not for messages to the user: that is scheduled_message.",
         "input_schema": {
             "type": "object",
             "properties": {
-                "action": {"type": "string", "enum": ["list", "change"]},
-                "routine": {"type": "string", "enum": ["morning_digest", "job_watch", "gig_watch", "price_watch", "stock_watch"]},
+                "action": {"type": "string", "enum": ["list", "change", "turn_off", "turn_on"]},
+                "routine": {"type": "string", "enum": ["morning_digest", "job_watch", "gig_watch", "price_watch", "stock_watch", "advocacy_draft"]},
                 "every_hours": {"type": ["integer", "null"], "description": "change, price_watch and stock_watch: hours between runs, 1 to 168 (24 is daily)"},
                 "at": {"type": ["string", "null"], "description": "change, the digest and job and gig watches: the daily local time, HH:MM in 24 hours"},
             },
@@ -531,8 +531,8 @@ _DEFERRED_TOOLS = {
                           "changes what they want about a message already scheduled, use update on its id - "
                           "never add a second one. list shows the ids. For \"every day\", \"every weekday\" "
                           "or \"every Monday\", set repeat on the first occurrence."),
-    "routine_schedule": ("when the morning digest and the job, gig, price and stock watches run: list, change",
-                         "Change one only when the user asks for that routine's timing, then say its new timing "
+    "routine_schedule": ("when the morning digest and the job, gig, price and stock watches run, and switching one off or on: list, change, turn_off, turn_on",
+                         "Change or switch one only when the user asks for that routine, then say its new timing "
                          "and next run as the tool gave them."),
     "memory_write": ("save, change or remove an entry in the user's notes and settings files",
                      "Say in your reply exactly what you saved and to which file. When the user corrects "

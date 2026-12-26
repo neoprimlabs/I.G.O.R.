@@ -40,15 +40,14 @@ Groq's reset.
 |---|---|---|---|
 | Direct | `CHAT` | 120b | none; lookups go to React |
 | React | `TASK`, router failure | 120b | all 27 |
-| Monitor | `MONITOR`, digest | 120b, news 20b | none; status block only, else to Direct |
+| Monitor | `MONITOR`, digest | 120b | none; status block only, else to Direct |
 | ConfigEdit | `CONFIG` | 120b | none; digest sections, when named |
 | ResearchLoop | `deep research` prefix | 20b | none, fixed pipeline |
 | SelfDescribe | `SELF` - about IGOR itself | 120b | none; this file, Hermes ledger if named |
 
-**Scheduled jobs** in `monitor.setup()`: morning digest (10:00
-local), job watch (11:30), gig watch (11:45), price watch (2-hourly), stock watch
-(hourly), these five retimed live on request; a Groq model check, an advocacy draft (Mondays), presence (10 min), due
-scheduled messages and the page heartbeat (60s each) and the overnight tick (hourly).
+**Scheduled jobs** in `monitor.setup()`: morning digest (10:00 local), price watch, stock watch (both hourly), and,
+switched off since 2026-12-26, job watch, gig watch and a Monday advocacy draft; all retimed or switched on request.
+Also a Groq model check, presence (10 min), due scheduled messages and the page heartbeat (60s), the overnight tick (hourly).
 
 **Watchers** (prices, restocks, jobs, gigs) stay silent unless something changed.
 
@@ -336,14 +335,14 @@ plus `pause`, `resume`, `clear`. Code diffs each page's visible text, ignoring t
 only a change reaches 20b, tool-less, which writes a line or `NO_REPLY`. 12 a day.
 
 The job watch reads RemoteOK, WWR, Remotive, and Greenhouse (each new post's page) and Ashby boards of AI
-hirers; code filters (and drops one asking more years than job_search.md's `## Most years asked`, overall
-or by field), 20b judges each twice by its asks; an APPLY sends it. A remote-only
-board's US location is open. React's `search` (`source: jobs`) reads them
+hirers; code filters (years asked too, by job_search.md's `## Most years asked`), 20b judges each twice by its asks; an APPLY sends it. React's `search` (`source: jobs`) reads them
 live, pay as stated; a user's job request forces that search first,
 with user.md in the prompt and no read_file. The gig watch (`agents/gigs.py`)
 reads the n8n forum Jobs board, r/forhire [Hiring] and HN "Who is hiring?" contract
-posts; red flags drop in code or a 120b screen, blocking the poster; a post under 25 words
-drops; a failed screen holds the gigs; picks go out in the post's own words. The user writes any pitch.
+posts; red flags drop, blocking the poster; picks go out in the post's own words.
+
+**AI news** (`ai_news.py`): lab, press and Hacker News feeds, a day old (3 if thin), plus one search; 120b picks
+up to 5 and writes each from its page; code adds outlet, age and link and drops repeats.
 
 ### ConfigEdit
 

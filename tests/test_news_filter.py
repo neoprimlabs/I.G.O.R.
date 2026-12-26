@@ -176,48 +176,66 @@ def test_a_story_is_not_told_twice() -> None:
            monitor._story_name("- Steam 3 Mini ships today. Source: [2]") == "Steam 3 Mini ships today")
 
     config.MEMORY_DIR = Path(tempfile.mkdtemp())
-    results = [dict(RELEASE, url=f"https://site{n}.example/stories/story-{n}") for n in range(3)]
-    replies, prompts = [], []
-
-    asked = {}
+    today = NOW.strftime("%Y-%m-%d")
+    results = [dict(RELEASE, published=today, url=f"https://site{n}.example/stories/story-{n}",
+                    title=f"Lab{n} ships Particle{n} engine{n} build{n}") for n in range(3)]
+    replies, prompts, asked = [], [], {}
 
     async def search(query, **kwargs):
         asked.update(kwargs)
         return results
 
+    async def page(url, max_chars):
+        return "The article itself."
+
     async def complete(client, model, system, user, **kwargs):
         prompts.append(user)
         return replies.pop(0)
 
-    real_search, real_complete, real_client = research._run_search, monitor.llm.complete, monitor._client
-    fetch = monitor._fetch_and_synthesize_ai_news
+    def renew(host):
+        results[:] = [dict(r, url=f"https://{host}{n}.example/stories/story-{n}") for n, r in enumerate(results)]
+
+    def no_feeds(url):
+        raise OSError("offline")
+
+    async def fetch():
+        return await monitor._fetch_and_synthesize_ai_news(now=NOW, fetch=no_feeds)
+
+    real = research._run_search, research._page_text, monitor.llm.complete, monitor._client
     try:
-        research._run_search, monitor.llm.complete, monitor._client = search, complete, object()
-        replies.append("- Gemini 4 Carbon: The strongest model yet. Source: [1]")
-        first = asyncio.run(fetch())
-        _check("the first telling goes out, with its link",
-               "Gemini 4 Carbon" in (first or "") and "site0.example" in (first or ""), str(first))
-        _check("with nothing told yet, no list is sent", "Already told" not in prompts[-1], prompts[-1][:80])
+        research._run_search, research._page_text, monitor.llm.complete, monitor._client = search, page, complete, object()
+        replies += ["1", "- [Gemini 4 Carbon]: The strongest model yet. Source: [1]"]
+        first = asyncio.run(fetch()) or ""
+        _check("the first telling goes out, with its link", "Gemini 4 Carbon" in first and ".example/stories" in first, first)
+        _check("with nothing told yet, no list is sent", "Already told" not in prompts[0], prompts[0][:80])
+        _check("the line is written from the article", "The article itself." in prompts[1], prompts[1][:120])
         _check("the search asks for articles, not index pages", asked.get("category") == "news", str(asked))
 
-        results[:] = [dict(RELEASE, url=f"https://other{n}.example/stories/story-{n}") for n in range(3)]
+        renew("other")
         replies.append("NONE")
         _check("the model saying nothing new leaves no section", asyncio.run(fetch()) is None)
         _check("and it was told what the user has heard",
-               "Already told the user" in prompts[-1] and "- Gemini 4 Carbon" in prompts[-1], prompts[-1][:120])
+               "Already told them" in prompts[-1] and "- Gemini 4 Carbon" in prompts[-1], prompts[-1][:120])
 
-        results[:] = [dict(RELEASE, url=f"https://third{n}.example/stories/story-{n}") for n in range(3)]
-        replies.append("- Google's Gemini 4 Carbon: Told anyway. Source: [1]")
+        renew("third")
+        replies += ["1", "- [Google's Gemini 4 Carbon]: Told anyway. Source: [1]"]
         _check("a repeat it writes anyway is dropped by code", asyncio.run(fetch()) is None)
 
-        results[:] = [dict(RELEASE, url=f"https://fourth{n}.example/stories/story-{n}") for n in range(3)]
-        replies.append("- Gemini 4 Carbon: Told anyway. Source: [1]\n- Particle-1 mini: A small model. Source: [2]")
+        renew("fourth")
+        replies += ["1, 2", "- [Gemini 4 Carbon]: Told anyway. Source: [1]\n- [Particle-1 mini]: A small model. Source: [2]"]
         mixed = asyncio.run(fetch()) or ""
         _check("the rest of that digest still goes", "Particle-1" in mixed and "Carbon" not in mixed, mixed)
         _check("and a story sent is remembered by name",
                "Particle-1 mini" in monitor.watchers.load_seen(monitor._NEWS_TOPICS))
+
+        async def broken(*args, **kwargs):
+            raise RuntimeError("model down")
+        renew("fifth")
+        monitor.llm.complete = broken
+        failed = asyncio.run(fetch()) or ""
+        _check("a failure says so, and does not pass for a quiet day", "could not be fetched" in failed, failed)
     finally:
-        research._run_search, monitor.llm.complete, monitor._client = real_search, real_complete, real_client
+        research._run_search, research._page_text, monitor.llm.complete, monitor._client = real
 
 
 def test_exclusions_are_read_from_the_file() -> None:

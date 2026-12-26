@@ -190,7 +190,7 @@ async def _overnight_tick() -> None:
 
 async def _stock_watch() -> None:
     """Anything that came back in stock. Silent otherwise."""
-    if _send_fn is None:
+    if _send_fn is None or _off("stock_watch"):
         return
     from agents import stock
     try:
@@ -204,7 +204,7 @@ async def _stock_watch() -> None:
 
 async def _price_watch() -> None:
     """Anything that dropped below its target. Silent when nothing has."""
-    if _send_fn is None:
+    if _send_fn is None or _off("price_watch"):
         return
     from agents import prices
     try:
@@ -228,9 +228,17 @@ async def _price_watch() -> None:
         logger.error("Price watch failed - %s: %s", type(e).__name__, e)
 
 
+def _off(routine: str) -> bool:
+    import routines
+    if routines.is_on(routine):
+        return False
+    logger.info("%s is switched off, nothing run", routine)
+    return True
+
+
 async def _job_watch() -> None:
     """New remote postings, if any. Silent when there are none."""
-    if _send_fn is None:
+    if _send_fn is None or _off("job_watch"):
         return
     from agents import jobs
     try:
@@ -264,7 +272,7 @@ async def _job_watch() -> None:
 
 async def _gig_watch() -> None:
     """New paid AI and automation gigs, if any. Silent when there are none."""
-    if _send_fn is None:
+    if _send_fn is None or _off("gig_watch"):
         return
     from agents import gigs
     try:
@@ -365,28 +373,6 @@ async def _check_model_update() -> None:
 # else. 1500 gets past the furniture into the lede. Budget: 5 results x 1500 =
 # ~2150 tokens on the 6000 TPM summary bucket, leaving room for max_tokens 1536.
 _NEWS_SNIPPET_CHARS = 1500
-
-_AI_NEWS_SYNTHESIS_PROMPT = """Summarize the following search results into up to 3 bullet points for a morning digest. Each bullet is one sentence covering one distinct AI development.
-
-Format:
-- [Topic]: One sentence. Source: [2]
-
-End each bullet with "Source: [n]", where n is the bracketed number of the result you used. Just the number. Do not write the URL, the site name, or the article title.
-
-Rules:
-- At most 3 bullets, one per distinct development. If only two results are distinct, write two
-- Never two bullets from the same result or about the same story
-- If a list of what the user was already told comes first, write nothing on anything in it, whatever a result adds. If that leaves nothing, reply with the single word NONE
-- Lead with the most significant development
-- Stay inside what the result actually says. Do not add detail it does not contain, and do not resolve an unfamiliar or technical claim into a more familiar one - keep each story in the field its source puts it in.
-- Reuse the source's own wording for the key nouns rather than substituting your own
-- Copy every number with its unit and scale exactly as the source writes it. "816B parameters" stays "816B parameters", never "816 parameters" - a number without its B, M, K, %, or currency sign is a different number
-- If a result is too thin to summarise honestly, use its title rather than inventing detail
-- No emojis
-- No em dashes - use plain hyphens
-- No exclamation points
-- Factual and precise"""
-
 
 _WMO_CONDITIONS: dict[int, str] = {
     0: "Clear", 1: "Mostly clear", 2: "Partly cloudy", 3: "Overcast",
@@ -708,54 +694,61 @@ def _filter_news_results(results, seen_urls, exclusions):
     return kept
 
 
-async def _fetch_and_synthesize_ai_news() -> str | None:
+def _searched_stories(results: list[dict], now: datetime) -> list[dict]:
+    """The search's articles in ai_news' shape. It covers makers with no feed, Anthropic above all."""
+    stories = []
+    for r in results:
+        try:
+            # A date with no time: midday, so "yesterday" is right to within hours, and never the future.
+            posted = datetime.fromisoformat(r.get("published") or "").replace(hour=12, tzinfo=timezone.utc)
+        except ValueError:
+            continue
+        outlet = r["url"].split("/")[2].removeprefix("www.")
+        stories.append({"title": r.get("title", ""), "url": r["url"], "outlet": outlet, "points": 0, "searched": True,
+                        "posted": min(posted, now), "summary": " ".join((r.get("body") or "").split())[:220]})
+    return stories
+
+
+async def _fetch_and_synthesize_ai_news(now: Optional[datetime] = None, fetch=None) -> str | None:
+    """The digest's AI news, or None on a day with nothing the user has not been told."""
     if _client is None:
         return None
+    import ai_news
+    from agents import research
+    now = now or datetime.now(timezone.utc)
     try:
-        from datetime import datetime, timedelta
-        from agents import research
-        cutoff = (datetime.utcnow() - timedelta(days=7)).strftime("%Y-%m-%dT%H:%M:%SZ")
-        # Eight, not five: dedup and exclusions need material to work with, and only
-        # the surviving five reach the model, so the token budget is unchanged. Articles only: on
-        # 2026-11-09 this query found 5 index pages, 2 stories already sent and 1 left; as news, 7
-        # articles of 8, most from the company that made the thing.
-        results = await research._run_search(_NEWS_QUERY, max_results=8,
-                                             start_published_date=cutoff, use_summary=True, category="news")
-        if not results:
-            return None
-
         exclusions = _digest_exclusions()
-        unique_results = _filter_news_results(results, set(_load_seen_news()), exclusions)[:5]
-
-        if not unique_results:
-            # Better a digest with no AI section than the same stories again.
-            logger.info("AI news: every result was already sent or excluded (%d fetched, "
-                        "exclusions: %s)", len(results), ", ".join(exclusions) or "none")
-            return None
-
-        formatted = research._format_results(unique_results)
+        seen = set(_load_seen_news())
+        cutoff = (now - timedelta(days=2)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        results = await research._run_search(_NEWS_QUERY, max_results=8, start_published_date=cutoff,
+                                             use_summary=True, category="news", keyless=False)
+        extra = _searched_stories(_filter_news_results(results, seen, exclusions), now)
         told = sorted(watchers.load_seen(_NEWS_TOPICS).items(), key=lambda kv: kv[1])
         told = [topic for topic, _ in told][-_TOPICS_SHOWN:]
-        already = ("Already told the user. Not news to them, so no bullet on any of these:\n"
-                   + "\n".join(f"- {t}" for t in told) + "\n\n") if told else ""
-        synthesis = await llm.complete(
-            _client,
-            config.MODELS["summary"],
-            _AI_NEWS_SYNTHESIS_PROMPT,
-            f"{already}Search results:\n\n{formatted}",
-            max_tokens=1536,
-            label="AI news",
-        )
-        _remember_news([r.get("url", "") for r in unique_results if r.get("url")])
-        fresh = _drop_repeats(_one_bullet_per_source(synthesis), told)
-        if not fresh.strip() or fresh.strip().upper().rstrip(".") == "NONE":
+
+        async def complete(role: str, system: str, user: str, max_tokens: int) -> str:
+            try:
+                return await llm.complete(_client, config.MODELS[role], system, user,
+                                          max_tokens=max_tokens, label="AI news")
+            except openai.RateLimitError:
+                if role == "summary":
+                    raise
+                logger.warning("AI news: %s is out of budget, using %s", config.MODELS[role], config.MODELS["summary"])
+                return await llm.complete(_client, config.MODELS["summary"], system, user,
+                                          max_tokens=max_tokens, label="AI news")
+
+        text, stories, bullets = await ai_news.section(
+            complete, research._page_text, told, seen, exclusions, extra=extra, now=now, fetch=fetch,
+            tidy=lambda raw: _drop_repeats(_one_bullet_per_source(raw), told))
+        _remember_news([s["url"] for s in stories])
+        if not text:
             logger.info("AI news: nothing the user has not already been told")
             return None
-        watchers.remember(_NEWS_TOPICS, _bullet_topics(fresh), days=_NEWS_SEEN_DAYS)
-        return _attach_sources(fresh, unique_results)
+        watchers.remember(_NEWS_TOPICS, _bullet_topics(bullets), days=_NEWS_SEEN_DAYS)
+        return text
     except Exception as e:
         logger.error("AI news fetch failed - %s: %s", type(e).__name__, e)
-        return None
+        return "The news could not be fetched this morning."
 
 
 _UNREAL_NEWS_SYNTHESIS_PROMPT = """Summarize the following search results into exactly 1 bullet point covering the most relevant recent Unreal Engine news for a morning digest.
@@ -901,7 +894,7 @@ def _append_draft(text: str) -> None:
 
 
 async def _weekly_advocacy_draft() -> None:
-    if _send_fn is None or _client is None:
+    if _send_fn is None or _client is None or _off("advocacy_draft"):
         return
     try:
         from datetime import datetime, timedelta
@@ -1009,7 +1002,7 @@ def _parse_projects(content: str) -> list[str]:
 
 
 async def _morning_digest(now: Optional[datetime] = None) -> None:
-    if _send_fn is None:
+    if _send_fn is None or _off("morning_digest"):
         return
 
     # Presence may follow up on the digest later, so it needs to know one went out.
@@ -1063,7 +1056,7 @@ async def _morning_digest(now: Optional[datetime] = None) -> None:
         if ai_news:
             lines.append(ai_news)
         else:
-            lines.append("No results available.")
+            lines.append("Nothing new worth your time since yesterday.")
         lines.append("")
 
     if "unreal_news" in sections:
@@ -1113,8 +1106,11 @@ def _job_line(job_id: str, when) -> str:
     "2026-10-09 05:56:38.282462+00:00" in front of the user. Microseconds are not
     information, and UTC is not the timezone he lives in.
     """
+    import routines
     if when is None:
         return f"  - {job_id}: not scheduled"
+    if not routines.is_on(job_id):
+        return f"  - {job_id}: switched off, the user can ask for it back"
     return f"  - {job_id}: next run {when.strftime('%a %H:%M')} UTC"
 
 

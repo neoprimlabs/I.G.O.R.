@@ -31,6 +31,9 @@ ROUTINES = {
     "price_watch": {"name": "price watch", "every": 2},
     "stock_watch": {"name": "stock watch", "every": 1},
 }
+# Switched on and off like the five above, but its day and time are fixed.
+SWITCH_ONLY = {"advocacy_draft": "Monday basic income draft"}
+_STATE = re.compile(r"^state:\s*(on|off)\s*$", re.IGNORECASE)
 MIN_HOURS = 1
 MAX_HOURS = 168
 _TIME = re.compile(r"^time:\s*(\d{1,2}):(\d{2})\b(.*)$", re.IGNORECASE)
@@ -82,6 +85,15 @@ def setting(routine: str, text: Optional[str] = None) -> dict:
     return {"every": spec["every"]}
 
 
+def is_on(routine: str, text: Optional[str] = None) -> bool:
+    """On unless the file says "state: off" under it. Read at each run, so a switch needs no restart."""
+    for line in _section_lines(_text() if text is None else text, routine):
+        found = _STATE.match(line)
+        if found:
+            return found.group(1).lower() == "on"
+    return True
+
+
 def trigger(routine: str, text: Optional[str] = None):
     from apscheduler.triggers.cron import CronTrigger
     from apscheduler.triggers.interval import IntervalTrigger
@@ -119,12 +131,17 @@ def listing() -> str:
     rows = []
     for routine, spec in ROUTINES.items():
         upcoming = _next_run(routine)
+        if not is_on(routine):
+            rows.append(f"- {routine} ({spec['name']}): switched off")
+            continue
         rows.append(f"- {routine} ({spec['name']}): {describe(routine)}" + (f", next {upcoming}" if upcoming else ""))
+    for routine, name in SWITCH_ONLY.items():
+        rows.append(f"- {routine} ({name}): {'Mondays at 12:00 PM' if is_on(routine) else 'switched off'}")
     return ("IGOR's routines the user can retime:\n" + "\n".join(rows)
             + f"\nWatches take every_hours, {MIN_HOURS} to {MAX_HOURS}; the others take a daily time, at.")
 
 
-def _with_line(text: str, routine: str, line: str) -> str:
+def _with_line(text: str, routine: str, line: str, replaces=None) -> str:
     """The file with this routine's setting replaced by line, every other line as it was."""
     lines = text.splitlines()
     start = next((i for i, l in enumerate(lines) if l.strip() == f"## {routine}"), None)
@@ -132,7 +149,8 @@ def _with_line(text: str, routine: str, line: str) -> str:
         body = "\n".join(lines).rstrip() if lines else "# Schedule Config"
         return f"{body}\n\n## {routine}\n{line}\n"
     end = next((i for i in range(start + 1, len(lines)) if lines[i].strip().startswith("## ")), len(lines))
-    kept = [l for l in lines[start + 1:end] if not (_TIME.match(l.strip()) or l.strip().lower().startswith("every:"))]
+    replaces = replaces or (lambda l: _TIME.match(l) or l.lower().startswith("every:"))
+    kept = [l for l in lines[start + 1:end] if not replaces(l.strip())]
     while kept and not kept[-1].strip():
         kept.pop()
     after = lines[end:]
@@ -187,6 +205,27 @@ def change(routine: str, every_hours: Optional[int] = None, at: Optional[str] = 
     return f"Done: the {spec['name']} now runs {after} (it was {before})." + (f" Next run: {upcoming}." if upcoming else "")
 
 
+def switch(routine: str, on: bool) -> str:
+    """Turn one routine off or back on. Its timing stays in the file for when it returns."""
+    name = SWITCH_ONLY.get(routine or "") or ROUTINES.get(routine or "", {}).get("name")
+    if name is None:
+        return (f"[routine_schedule refused: no routine {routine!r}. These can be switched: "
+                f"{', '.join([*ROUTINES, *SWITCH_ONLY])}]")
+    word = "on" if on else "off"
+    if is_on(routine) == on:
+        return f"The {name} is already {word}. Nothing changed."
+    try:
+        _write(_with_line(_text(), routine, f"state: {word}", _STATE.match))
+    except OSError as e:
+        logger.error("Could not switch the %s - %s: %s", routine, type(e).__name__, e)
+        return f"[routine_schedule failed: it could not be saved ({type(e).__name__}). Nothing changed]"
+    logger.info("Routine %s switched %s", routine, word)
+    if not on:
+        return f"Done: the {name} is off. It sends nothing until the user asks for it back."
+    upcoming = _next_run(routine) if routine in ROUTINES else ""
+    return f"Done: the {name} is back on." + (f" Next run: {upcoming}." if upcoming else "")
+
+
 def _apply(routine: str) -> bool:
     """Retime the live job. False when there is no running scheduler or no such job, as in a test or a
     throwaway copy: the file still holds the change for the next start."""
@@ -209,4 +248,6 @@ def run_tool(inputs: dict) -> str:
         return listing()
     if action == "change":
         return change(inputs.get("routine") or "", inputs.get("every_hours"), inputs.get("at"))
-    return "[routine_schedule refused: action is list or change]"
+    if action in ("turn_off", "turn_on"):
+        return switch(inputs.get("routine") or "", action == "turn_on")
+    return "[routine_schedule refused: action is list, change, turn_off or turn_on]"

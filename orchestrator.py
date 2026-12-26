@@ -298,10 +298,12 @@ _NOT_SCHEDULING = re.compile(r"\b(digest|watchlist|watch list|schedule_config|pr
 # price and stock watches run less often: routed CONFIG, ConfigEdit could have written a line nothing read
 # and answered "Updated". A routine's name and a word about timing; "add weather to the digest" has none
 # and stays with the router, and anything about what a watch found goes to its own route below.
-_ROUTINE = re.compile(r"\b(morning digest|digest|briefing|(price|stock|job|gig) watch(es)?)\b", re.IGNORECASE)
+_ROUTINE = re.compile(r"\b(morning digest|digest|briefing|(price|stock|job|gig) (watch(es)?|alerts?)"
+                      r"|(basic income|ubi|advocacy) drafts?)\b", re.IGNORECASE)
 _TIMING = re.compile(
     r"\b(every (\d+|few|other|couple|hour|day|morning|evening|night|week|two|three|four|five|six|eight|twelve)"
     r"|often|frequently|frequency|hourly|daily|twice|once an? (hour|day)"
+    r"|(turn|switch)\b.{0,40}\b(on|off)|(stop|pause|resume|disable|enable|cancel) (the |my |all |sending )"
     r"|times an? (hour|day)|schedul\w*|earlier|later|when (does|do|will|is|are)|at \d|to \d{1,2}\b"
     r"|\d{1,2}\s*(am|pm|a\.m\.|p\.m\.)|\d{1,2}:\d{2}|noon|midnight|o'?clock)", re.IGNORECASE)
 # Asking for a new watch is not retiming one: "add a price watch for the kettle every day". Nor is asking
